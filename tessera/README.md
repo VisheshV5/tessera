@@ -1,109 +1,48 @@
 # Tessera
 
-**A market where companies get paid for what their private data is worth, without ever sharing it.** Contributors train a shared model; their data never moves, only model updates do. Each one is paid by exactly how much its data improved the model (exact Shapley values, settled onchain), bad data is caught and earns nothing, and the finished model goes back to work for its members. The first live market is crypto fraud and scams, pooled across exchanges; the same mechanism fits anti-money-laundering, card fraud, credit risk and insurance claims.
+Tessera is a prototype marketplace for collaborative AI training on private business data. The first network is e-commerce fraud detection for independent merchants, including Shopify merchants.
 
-**Live app:** https://masterbrainy.github.io/Tessera/ (training runs in your browser, nothing to install)
+## Run locally
 
-**Onchain (BSC testnet):** [TesseraLedger `0x7511…1ea3`](https://testnet.bscscan.com/address/0x751199289a537366a6f56f2c54fb4d5938221ea3) · reference runs committed by the distributed coordinator: [defended](https://testnet.bscscan.com/tx/0x52b64909a3b6a3286d9ad9cb5831d819ce1ea31ba07acafc093f057fc7888c00), [plain FedAvg under attack](https://testnet.bscscan.com/tx/0x847c072916a6f103c4e17be25eac081156a2c5e67676a05078a063ed2a6ccbcf), [with differential privacy](https://testnet.bscscan.com/tx/0xc5a50c9f7211ca8d8295f441ac3f068620c16aeee74c0d7e7e6cd63ae0a8eae1)
+Use Node.js 22 and npm from the `tessera/` application directory.
 
-**Payouts (Ethereum Sepolia, real Agora AUSD):** [TesseraPayouts `0xd7dd…7f89`](https://sepolia.etherscan.io/address/0xd7ddbbd3468821878bdf5fe2f39e5b9820bf7f89) · each committed run paid 1,000 AUSD: [run #0](https://sepolia.etherscan.io/tx/0x03306ad666afd5128340e2bbcd5ee1f87a4aa86170a59329d6f17dc783da2241), [run #1](https://sepolia.etherscan.io/tx/0xc6e5768a0239586062a0a914d86bca0b33e997b29e123c726430185998ed91fc), [run #2](https://sepolia.etherscan.io/tx/0x7dd513999832b38a4a47835aaab975d583272134e28e16a2ef8ea7dd5055249b)
-
-Built at B@BHacks 2.0 for **Most Technically Impressive** and the **YZi Labs** track (programmable capital, trusted agent infrastructure).
-
----
-
-## Try the data market
-
-1. Open the [live app](https://masterbrainy.github.io/Tessera/). Three exchanges are already in the market, each with its own transaction history.
-2. **Add an exchange**, or click one to edit its data. Either **generate** its history from a business profile (venue type, number of transactions, how much illicit flow reaches it, which scam waves cash out there), or **upload a CSV** export ([template](public/samples/template.csv), [sample exports](public/samples/)). Uploaded values are binned in the browser and never leave it.
-3. Set any exchange's data quality to **Compromised** (every label inverted, as if a breached pipeline or an insider marked illicit flows clean) and press **Train and pay out**. Its updates get rejected, it earns 0 AUSD, and the others split the 1,000 AUSD pool by contribution.
-4. **Use the model**: upload today's transactions (or the sample batch) and download an alert list scored by the model the market paid for.
-
-## The bottleneck
-
-Crypto fraud is fragmented. One scam wave cashes out through an offshore exchange, a ransomware crew through an OTC desk, a mule network through crypto ATMs. **Each venue sees only part of the pattern.** Privacy law, competition and customer trust keep them from pooling transaction data, so every compliance team trains on its own slice and misses what its peers already saw.
-
-Federated learning fixes the data problem: share what you *learned*, not what you *hold*. But two problems keep consortia like this from forming in the real world:
-
-1. **Trust:** a single malicious or compromised member can poison the shared model.
-2. **Incentives:** why would a big exchange contribute if a small one free-rides? Who gets paid, and how much?
-
-Tessera handles both and settles the answer onchain.
-
-## What it does
-
-| Step | How |
-|---|---|
-| **Data stays home** | Each exchange holds its own labeled transactions in an isolated Web Worker (browser) or its own server process (`node/lab-server.ts`, real HTTP). Only weight deltas (~33k floats) ever leave. |
-| **Local training** | Sparse multi-task MLP trained with Adam on 64 quantile-binned transaction features. |
-| **Poisoning defense** | Each update is compared with the coordinate-wise median of all updates (an attacker minority can't move it). Low cosine or abnormal magnitude gets screened out, and the rest are combined with a coordinate-wise trimmed mean. |
-| **Exact contribution pricing** | Every round, the model is rebuilt from **all 2ⁿ coalitions** of exchanges and scored on a consortium validation window, giving exact Shapley values (not an approximation). |
-| **Onchain settlement** | `TesseraLedger` (BSC testnet) records the config, the keccak fingerprint of the model after every round, and every exchange's per-round Shapley value and payout split. `TesseraPayouts` (Ethereum Sepolia) then pays each committed run once, in real AUSD, pro rata to that split. |
-| **Trustless audit** | All math on the training path is bit-exact across JS engines: custom `exp`/`log` built from IEEE-exact ops, a seeded xoshiro RNG, fixed reduction order. **Anyone can replay a committed run in their browser from its config alone and check every model fingerprint and every payout.** |
-| **Optional DP** | Client-side clipping plus Gaussian noise, with an RDP ε accountant. |
-
-## Results (real data, nothing hard-coded)
-
-Data: the [Elliptic Bitcoin dataset](https://www.kaggle.com/datasets/ellipticco/elliptic-data-set): 46,564 real Bitcoin transactions labeled illicit (scams, Ponzi schemes, ransomware and other criminal flow) or licit across 49 time steps. Steps 1–30 are split across exchanges (non-IID: different sizes, and each scam wave concentrates at one venue). Steps 31–34 are the consortium's validation window, and **all metrics are on steps 35–49, future weeks no one trained on.**
-
-"Catch rate" = share of illicit transactions flagged when only 1% of licit ones trigger false alarms.
-
-| Setup (5 exchanges, 10 rounds, seed 7) | Catch rate | ROC-AUC |
-|---|---|---|
-| Best single exchange, alone | 67.2% | 0.921 |
-| Other exchanges, alone | 63.8–67.1% | 0.898–0.912 |
-| **Tessera consortium** (one attacker present, defended) | **70.3%** | 0.915 |
-| Pool all raw data (privacy-violating ceiling) | 70.1% | 0.918 |
-| One poisoning exchange, **plain FedAvg** (no defense) | 40.0% | 0.787 |
-
-The consortium matches the "share everything" ceiling without sharing anything. The attacker is rejected in every round and earns **0 AUSD**. A big but low-signal regulated custodian earns less than a smaller offshore venue that sees more illicit flow: **paid for value added, not volume.**
-
-Reproduce: `npx tsx node/experiment.ts '{}' baselines` and `npx tsx node/experiment.ts '{"aggregator":"fedavg","filterAnomalies":false}'`.
-
-## Benchmark run (replay-verifiable onchain)
-
-1. Open **Benchmark** in the [live app](https://masterbrainy.github.io/Tessera/) and press **Run the consortium**. Watch updates travel the skyline's roads to the coordinator tower and see the malicious exchange's update stopped at a red shield.
-2. Change the scenario: pick a different attacker or attack type ("whitelist my flows" label flipping, garbage updates), switch the defense to plain FedAvg and watch the model collapse, or turn on DP.
-3. Click any exchange for its round-by-round screening scores and Shapley values.
-4. **Ledger** lists runs committed onchain. Press **Replay & verify** to re-train in your browser and match every fingerprint.
-5. **Screen a transaction** uses the consortium model on future, unseen transactions.
-
-## Run it locally
-
-```bash
-pnpm install
-pnpm dev                                   # app at http://localhost:5173/Tessera/
-pnpm test                                  # determinism, Shapley efficiency, robust aggregation
-npx tsx node/coordinator.ts --spawn        # real distributed mode: one HTTP process per exchange
-npx tsx node/coordinator.ts --spawn --submit   # ...and commit the run to BSC testnet (needs DEPLOYER_KEY in .env)
-pnpm compile && pnpm deploy                # compile + deploy TesseraLedger (solc-js, viem)
-.venv/bin/python scripts/preprocess.py     # rebuild public/data/elliptic.json from the raw Elliptic CSVs
+```sh
+npm ci
+npm run dev
+npm run lint
+npm run test
+npm run build
+npm run preview
 ```
 
-## Architecture
+For the production browser smoke test, build first and run `npx playwright install chromium` followed by `node tests/browser.mjs`. Set `TESSERA_CHROME` to use an existing Chrome executable.
 
-```
-src/engine/      pure TypeScript, identical in Node and every browser
-  detmath.ts     deterministic exp/log (Math.exp/log/pow are not bit-exact across engines)
-  rng.ts         xoshiro128** + Marsaglia polar gaussian
-  data.ts        dataset decode, exchange profiles, non-IID partition
-  model.ts       sparse MLP + Adam
-  aggregate.ts   FedAvg / trimmed mean / median + median-referenced screening
-  shapley.ts     exact Shapley over all coalitions
-  privacy.ts     clip + Gaussian noise, RDP epsilon
-  federation.ts  labUpdate (what an exchange does), coordinate (one round), runFederation, payouts
-  hash.ts        keccak model fingerprints, canonical config JSON
-src/workers/     one Web Worker per exchange (benchmark + data-market providers) + coordinator + baselines + replay
-src/app/builder/ data market: exchange data generator, CSV upload + binning, run loop, payouts, screen-your-own CSV
-src/app/         React UI (Chakra + MUI + framer-motion): 3D isometric skyline (Skyline.jsx), design system from our earlier project Bloom
-src/chain/       viem client for TesseraLedger, generated ABI, deployment
-contracts/       TesseraLedger.sol (BSC run ledger) + TesseraPayouts.sol (AUSD settlement on Ethereum Sepolia)
-node/            lab-server (per-exchange HTTP node), coordinator CLI, deploy, experiments
-```
+No environment variables or API credentials are required. Open `/demo` to inspect local rows, train individual models, launch a federated run, and inspect results and simulated earnings. The marketplace is at `/marketplace`.
 
-## What's next
+## Deploy on Vercel
 
-- Secure aggregation (pairwise masking), so even the coordinator never sees an individual update, with Shapley computed under MPC.
-- Exchanges stake to join, and the stake is slashed when an update is screened out.
-- Pay-per-query: outside parties pay AUSD to score a transaction against the consortium model, and revenue streams to members by Shapley share.
-- Graph features (Elliptic's transaction graph) and travel-rule-compatible identity credentials for members.
+Import the repository with **Root Directory** set to `tessera`. The checked-in Vercel configuration uses the Vite framework, installs with `npm ci`, builds with `npm run build`, and serves `dist`. It rewrites the demo and marketplace paths to the application entry point so opening or refreshing either URL works. Assets use root-relative URLs. Node.js 22 is selected through `package.json`.
+
+## Architecture and evaluation
+
+- Three seeded datasets represent different concentrations of fraud patterns. The UI regenerates a copy to let reviewers inspect the synthetic rows. Each merchant worker independently generates its training set, receives a checkpoint, and returns a parameter delta and sample count.
+- The coordinator uses the repository’s neural classifier and sample-weighted FedAvg. All models use a common seeded initial checkpoint and eight rounds of two local epochs. A singleton federation is an independently trained baseline under the same schedule.
+- The 1,200-row validation benchmark and 1,200-row test benchmark come from separate random streams. Training workers receive neither. Validation loss is used for contribution valuation and round diagnostics. Test metrics use an ex ante 0.15 alert threshold for precision, recall, F1, confusion matrix, and false positive rate. PR-AUC is stepwise average precision, with tied scores grouped.
+- Exact Shapley values reuse the repository’s coalition formula. The demo trains every nonempty merchant subset independently. The empty coalition is the initial model. Utility is the decrease in validation log loss from that initial model. The sum of Shapley values equals the full coalition’s utility. The removal column shows how much validation loss rises or falls when leaving one merchant out.
+- The simulated $1,200 revenue pool pays a 15% platform fee. Positive Shapley values divide the $1,020 remainder proportionally. Negative values remain visible and earn $0. If every value is non-positive, the pool stays unallocated. Largest-remainder rounding conserves whole cents.
+
+## Product status
+
+| Status | Scope |
+| --- | --- |
+| Operational | Browser training, worker-based parameter exchange, held-out evaluation, exact coalition valuation, dashboard and marketplace listing |
+| Simulated | Merchants, transaction data, marketplace revenue and payout history. Sessions last for the current page visit. |
+| Planned | Merchant connectors and onboarding, authenticated remote training, shared checkpoint distribution, financial settlement, and privacy safeguards |
+
+The synthetic benchmark demonstrates the mechanics and cannot establish real-world fraud performance. Browser workers simulate participant boundaries on a single device. In production each merchant would run training on its own systems. Updates can leak information, so a production design needs safeguards such as secure aggregation and differential privacy. Exact Shapley retraining grows exponentially with the number of participants and poses additional privacy and coordination trade-offs. A representative and lawfully sourced validation dataset is needed for production valuation.
+
+The planned Stripe Connect integration would verify businesses through connected-account onboarding. A server-side settlement service would persist an auditable allocation, handle webhooks and idempotent transfers, and reconcile payout states. The prototype runs no payment API and sends no funds.
+
+## Repository changes
+
+The prior prototype coupled training to a large static dataset, legacy payment contracts and a GitHub Pages base path. The overhaul retains the MLP, deterministic random number generation, weighted model aggregation, log loss, and exact Shapley calculation. The browser worker protocol and experiment now focus on e-commerce fraud and require no static transaction downloads or backend services.

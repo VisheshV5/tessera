@@ -2,7 +2,7 @@ export type Aggregator = "fedavg" | "trimmed" | "median";
 
 export interface Update {
   delta: Float64Array;
-  /** Number of training molecules (FedAvg weight). */
+  /** Number of training transactions (FedAvg weight). */
   n: number;
 }
 

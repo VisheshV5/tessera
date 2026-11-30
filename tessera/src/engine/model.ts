@@ -3,10 +3,10 @@ import { sigmoid } from "./detmath";
 import { Rng } from "./rng";
 
 /**
- * Multi-task MLP: fingerprint bits -> ReLU hidden layer -> one sigmoid per assay.
+ * Multi-task MLP: binned inputs → ReLU hidden layer → fraud probability.
  * Parameters live in one flat Float64Array so updates can be averaged, clipped,
- * hashed and shipped between labs as a single vector.
- * Inputs are sparse (~45 of 1024 bits set), so layer 1 only touches active rows.
+ * hashed and shipped between merchants as a single vector.
+ * Inputs are sparse, so layer 1 only touches active rows.
  */
 export interface Shape {
   nBits: number;
@@ -34,7 +34,7 @@ export function initParams(shape: Shape, rng: Rng): Float64Array {
   for (let i = o.w1; i < o.b1; i++) p[i] = rng.gaussian() * s1;
   const s2 = Math.sqrt(1 / shape.hidden);
   for (let i = o.w2; i < o.b2; i++) p[i] = rng.gaussian() * s2;
-  for (let i = o.b2; i < p.length; i++) p[i] = -2; // ~10% of labeled transactions are illicit
+  for (let i = o.b2; i < p.length; i++) p[i] = -2; // initial fraud prior
   return p;
 }
 
@@ -49,7 +49,7 @@ function hiddenActivations(p: Float64Array, shape: Shape, bits: Uint16Array, h: 
   for (let j = 0; j < hidden; j++) if (h[j] < 0) h[j] = 0;
 }
 
-/** Predicted probability per task for each molecule, row-major [i][task]. */
+/** Predicted probability per task for each transaction, row-major [i][task]. */
 export function predict(p: Float64Array, shape: Shape, ds: Dataset, idx: readonly number[]): Float64Array {
   const { hidden, tasks } = shape;
   const o = offsets(shape);

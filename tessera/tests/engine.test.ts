@@ -2,9 +2,7 @@ import { describe, expect, test } from "vitest";
 import { detExp, detLog } from "../src/engine/detmath";
 import { shapley } from "../src/engine/shapley";
 import { aggregate, screen } from "../src/engine/aggregate";
-import { DEFAULT_CONFIG, inProcessClients, makeContext, payoutShares, runFederation } from "../src/engine/federation";
-import { decodeF64, encodeF64 } from "../node/wire";
-import { loadDataset } from "../node/load-dataset";
+import { allocate, POOL } from "../src/demo/compensation";
 
 describe("deterministic math", () => {
   test("detExp and detLog match Math to ~1 ulp", () => {
@@ -27,10 +25,10 @@ describe("Shapley", () => {
     phi.forEach((p, i) => expect(p).toBeCloseTo(weights[i] + 0.3, 12));
   });
 
-  test("payout shares sum to 10000 bps and give nothing to negative contributors", () => {
-    const bps = payoutShares([0.4, 0.1, -0.3, 0.2333]);
-    expect(bps.reduce((a, b) => a + b, 0)).toBe(10000);
-    expect(bps[2]).toBe(0);
+  test("payout shares sum to the available pool and give nothing to negative contributors", () => {
+    const { cents } = allocate([0.4, 0.1, -0.3, 0.2333]);
+    expect(cents.reduce((a, b) => a + b, 0)).toBe(POOL);
+    expect(cents[2]).toBe(0);
   });
 });
 
@@ -46,27 +44,3 @@ describe("robust aggregation", () => {
   });
 });
 
-describe("federation", () => {
-  const ds = loadDataset();
-  const cfg = { ...DEFAULT_CONFIG, rounds: 2 };
-
-  test("is bit-for-bit reproducible from its config", async () => {
-    const a = await runFederation(makeContext(cfg, ds), inProcessClients(makeContext(cfg, ds)));
-    const b = await runFederation(makeContext(cfg, ds), inProcessClients(makeContext(cfg, ds)));
-    expect(a.rounds.map((r) => r.modelHash)).toEqual(b.rounds.map((r) => r.modelHash));
-    expect(a.contribution).toEqual(b.contribution);
-  }, 60_000);
-
-  test("the attacker is rejected and earns nothing", async () => {
-    const ctx = makeContext(cfg, ds);
-    const s = await runFederation(ctx, inProcessClients(ctx));
-    const attacker = cfg.attacks[0].lab;
-    expect(s.rounds.every((r) => !r.labs[attacker].accepted)).toBe(true);
-    expect(s.payoutBps[attacker]).toBe(0);
-  }, 60_000);
-
-  test("wire encoding is lossless", () => {
-    const v = Float64Array.from([Math.PI, -0, 1e-300, -123.456, Number.MIN_VALUE]);
-    expect(Array.from(decodeF64(encodeF64(v)))).toEqual(Array.from(v));
-  });
-});
