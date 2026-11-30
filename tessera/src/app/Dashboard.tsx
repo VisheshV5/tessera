@@ -35,6 +35,7 @@ function Datasets() {
       <button className="button small" disabled={!offset} onClick={() => setOffset(offset - 5)}>Previous</button>
       <button className="button small" disabled={offset + 5 >= data.labels.length} onClick={() => setOffset(offset + 5)}>Next</button>
     </div>
+    <div className="walkthrough-next"><a className="button primary" href="#training">Continue to training</a></div>
   </section>;
 }
 
@@ -55,6 +56,9 @@ function Performance({ models, shared }: { models: Scores[]; shared?: Scores }) 
       <table className="matrix"><thead><tr><th>Actual outcome</th><th>Flagged</th><th>Cleared</th></tr></thead>
       <tbody><tr><th scope="row">Fraud</th><td>{current.score.tp} true positives</td><td>{current.score.fn} false negatives</td></tr>
       <tr><th scope="row">Legitimate</th><td>{current.score.fp} false positives</td><td>{current.score.tn} true negatives</td></tr></tbody></table>
+      <div className="walkthrough-next">{shared
+        ? <a className="button" href="#contributions">See what each merchant contributed</a>
+        : <a className="button primary" href="#training">Continue to federated training</a>}</div>
     </> : <div className="empty">Train individual models or run the federation to calculate test metrics.</div>}
   </section>;
 }
@@ -69,7 +73,8 @@ function Valuation({ contribution, losses }: { contribution?: number[]; losses: 
         <table><thead><tr><th>Merchant</th><th>Shapley value</th><th>Loss change if removed</th><th>Allocation share</th></tr></thead>
         <tbody>{merchants.map(({ name }, i) => <tr key={name}><th scope="row">{name}</th><td>{signed(contribution[i])}</td><td>{signed(losses[full ^ (1 << i)] - losses[full])}</td><td>{percent(payout.shares[i])}</td></tr>)}</tbody></table>
       </div><details><summary>Inspect all eight coalition scores</summary><table><thead><tr><th>Coalition</th><th>Validation log loss</th><th>Gain over initial model</th></tr></thead>
-        <tbody>{losses.map((loss, mask) => <tr key={mask}><th scope="row">{merchants.filter((_, i) => mask & (1 << i)).map(({ name }) => name).join(" + ") || "Empty"}</th><td>{loss.toFixed(4)}</td><td>{signed(losses[0] - loss)}</td></tr>)}</tbody></table></details></> : <div className="empty">Complete a federated session to value all eight coalitions.</div>}
+        <tbody>{losses.map((loss, mask) => <tr key={mask}><th scope="row">{merchants.filter((_, i) => mask & (1 << i)).map(({ name }) => name).join(" + ") || "Empty"}</th><td>{loss.toFixed(4)}</td><td>{signed(losses[0] - loss)}</td></tr>)}</tbody></table></details>
+        <div className="walkthrough-next"><a className="button" href="#earnings">See simulated payouts</a></div></> : <div className="empty">Complete a federated session to value all eight coalitions.</div>}
     </section>
     <section className="panel" id="earnings"><div className="panel-heading"><h2>Earnings and compensation</h2><span className="tag">SIMULATED PAYMENTS</span></div>
       <div className="summary"><div><small>Hypothetical revenue</small><strong>{money(GROSS)}</strong></div><div><small>Platform fee · 15%</small><strong>{money(FEE)}</strong></div><div><small>Distributable revenue</small><strong>{money(POOL)}</strong></div></div>
@@ -117,20 +122,33 @@ export default function Dashboard() {
   const history = busy === "federated" ? progress?.history ?? [] : result?.history ?? [];
   return <main className="wrap dashboard">
     <div className="dash-title"><div className="eyebrow">TRAINING NETWORK</div><h1>E-commerce fraud detection</h1><p>Explore three synthetic datasets, train fraud models, and see what each merchant contributes to the shared model.</p></div>
+    <nav className="panel walkthrough" aria-labelledby="walkthrough-title">
+      <h2 id="walkthrough-title">Demo walkthrough</h2>
+      <ol>
+        <li><a href="#datasets">Inspect merchant data</a><p>Select a merchant to see what its model learns from.</p></li>
+        <li><a href="#training">Train the models</a><p>Run federated training to calculate both the individual baselines and the shared model.</p></li>
+        <li><a href="#performance">Review the outcome</a><p>Compare model performance, then follow each contribution to its simulated payout.</p></li>
+      </ol>
+    </nav>
     <div className="dash-grid">
       <aside aria-label="Dashboard sections"><nav><a href="#training">Training sessions</a><a href="#datasets">Merchant datasets</a><a href="#performance">Model performance</a><a href="#contributions">Contribution analytics</a><a href="#earnings">Earnings</a><a href="#privacy">Privacy and security</a></nav></aside>
       <div className="dash-content">
-        <section className="panel" id="training">
+        <Datasets/>
+        <section className="panel" id="training" tabIndex={-1}>
           <div className="panel-heading"><h2>Training sessions</h2><span className="tag"><span className="dot"/> BROWSER DEMO</span></div>
           <div className="summary"><div><small>Simulated merchants</small><strong>{merchants.length}</strong></div><div><small>Local training rows</small><strong>{merchants.reduce((sum, merchant) => sum + merchant.size, 0).toLocaleString("en-US")}</strong></div><div><small>Federated rounds</small><strong>{ROUNDS}</strong></div></div>
           <div className="actions"><button className="button" disabled={!!busy} onClick={() => void run("individual")}>Train individual models</button><button className="button primary" disabled={!!busy} onClick={() => void run("federated")}>Run federated training</button></div>
           <div className="training-status" role="status"><span className={busy ? "dot pulse" : "dot"}/>{status}</div>
+          {!busy && (result?.shared
+            ? <a className="button primary" href="#performance">Compare trained models</a>
+            : models.length > 0
+              ? <a className="button" href="#performance">Review individual results</a>
+              : <p>Start with individual models to see the baselines first, or run the federation to train and compare all models in one go.</p>)}
           {error && <p role="alert">{error} Try starting the session again.</p>}
           {(busy === "federated" || result) && <progress aria-label="Completed federated rounds" value={history.length} max={ROUNDS}/>}
           {history.length > 0 && <details open><summary>Validation loss by round</summary><div className="comparison">{history.map((loss, i) => <div key={i}><span>Round {i + 1}</span><meter aria-label={`Round ${i + 1} validation log loss`} value={loss} max={Math.max(...history) * 1.1}/><strong>{loss.toFixed(4)}</strong></div>)}</div></details>}
           {sessions.length > 0 && <details><summary>Session history · {sessions.length} complete</summary><ol>{sessions.map((mode, i) => <li key={i}>{mode === "federated" ? "Federated training and coalition valuation" : "Individual baseline training"}</li>)}</ol></details>}
         </section>
-        <Datasets/>
         <Performance models={models} shared={result?.shared}/>
         <Valuation contribution={result?.contribution} losses={result?.coalitionLoss ?? []}/>
         <section className="panel" id="privacy"><h2>Privacy and security</h2>

@@ -48,6 +48,8 @@ try {
     for (const label of ["Training sessions", "Merchant datasets", "Model performance", "Contribution analytics", "Earnings", "Privacy and security"]) {
       await page.getByRole("complementary").getByRole("link", { name: label, exact: true }).click();
     }
+    await page.getByRole("navigation", { name: "Demo walkthrough" }).getByRole("link", { name: "Inspect merchant data" }).click();
+    await page.waitForURL("**/demo#datasets");
     for (const name of ["Parcel Studio", "Common Thread", "Fieldwork"]) {
       await page.getByRole("button", { name: new RegExp(name) }).click();
     }
@@ -55,15 +57,27 @@ try {
     await page.getByText("Rows 6–10 of 768").waitFor();
     await page.getByRole("button", { name: "Previous" }).click();
     await page.getByText("Rows 1–5 of 768").waitFor();
+    await page.getByRole("link", { name: "Continue to training" }).click();
+    await page.waitForURL("**/demo#training");
     await page.getByRole("button", { name: "Train individual models" }).click();
     await page.getByText("Individual models ready").waitFor();
+    await page.getByRole("link", { name: "Review individual results" }).click();
+    await page.waitForURL("**/demo#performance");
+    await page.getByRole("link", { name: "Continue to federated training" }).click();
+    await page.waitForURL("**/demo#training");
     await page.getByRole("button", { name: "Run federated training" }).click();
     await page.getByText("Federated session complete").waitFor();
+    await page.getByRole("link", { name: "Compare trained models" }).click();
+    await page.waitForURL("**/demo#performance");
     await page.getByRole("combobox").selectOption("1");
     await page.getByRole("combobox").selectOption("shared");
+    await page.getByRole("link", { name: "See what each merchant contributed" }).click();
+    await page.waitForURL("**/demo#contributions");
     await page.getByText("Inspect all eight coalition scores").click();
     await page.getByText("Fieldwork + Parcel Studio + Common Thread", { exact: true }).waitFor();
     await page.getByText("Session history · 2 complete").click();
+    await page.getByRole("link", { name: "See simulated payouts" }).click();
+    await page.waitForURL("**/demo#earnings");
     const payouts = await page.getByRole("region", { name: "Simulated transaction history" }).locator("tbody tr").all();
     assert.equal(payouts.length, 5);
     const amounts = await Promise.all(payouts.slice(2).map((row) => row.locator("td").nth(1).innerText()));
