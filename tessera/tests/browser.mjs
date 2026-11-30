@@ -45,11 +45,11 @@ try {
     await page.waitForURL("**/demo");
     assert.equal((await page.reload()).status(), 200);
 
-    for (const label of ["Training sessions", "Merchant datasets", "Model performance", "Contribution analytics", "Earnings", "Privacy and security"]) {
-      await page.getByRole("complementary").getByRole("link", { name: label, exact: true }).click();
-    }
-    await page.getByRole("navigation", { name: "Demo walkthrough" }).getByRole("link", { name: "Inspect merchant data" }).click();
-    await page.waitForURL("**/demo#datasets");
+    const currentStep = (label) => page.getByRole("button", { name: label, exact: true });
+    const assertStep = async (label) => assert.equal(await currentStep(label).getAttribute("aria-current"), "step");
+    await assertStep("Inspect data");
+    assert.equal(await currentStep("Compare").isDisabled(), true);
+    assert.equal(await page.getByRole("button", { name: "Run federated training" }).isVisible(), false);
     for (const name of ["Parcel Studio", "Common Thread", "Fieldwork"]) {
       await page.getByRole("button", { name: new RegExp(name) }).click();
     }
@@ -57,32 +57,39 @@ try {
     await page.getByText("Rows 6–10 of 768").waitFor();
     await page.getByRole("button", { name: "Previous" }).click();
     await page.getByText("Rows 1–5 of 768").waitFor();
-    await page.getByRole("link", { name: "Continue to training" }).click();
-    await page.waitForURL("**/demo#training");
-    await page.getByRole("button", { name: "Train individual models" }).click();
-    await page.getByText("Individual models ready").waitFor();
-    await page.getByRole("link", { name: "Review individual results" }).click();
-    await page.waitForURL("**/demo#performance");
-    await page.getByRole("link", { name: "Continue to federated training" }).click();
-    await page.waitForURL("**/demo#training");
+    await page.getByRole("button", { name: "Continue to training" }).click();
+    await assertStep("Train");
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await assertStep("Inspect data");
+    await currentStep("Train").click();
     await page.getByRole("button", { name: "Run federated training" }).click();
-    await page.getByText("Federated session complete").waitFor();
-    await page.getByRole("link", { name: "Compare trained models" }).click();
-    await page.waitForURL("**/demo#performance");
+    await page.getByRole("heading", { name: "Compare the shared model" }).waitFor();
+    await assertStep("Compare");
+    assert.equal(await page.getByRole("button", { name: "Run federated training" }).isVisible(), false);
     await page.getByRole("combobox").selectOption("1");
     await page.getByRole("combobox").selectOption("shared");
-    await page.getByRole("link", { name: "See what each merchant contributed" }).click();
-    await page.waitForURL("**/demo#contributions");
+    await page.getByRole("button", { name: "See contributions" }).click();
+    await assertStep("Value");
     await page.getByText("Inspect all eight coalition scores").click();
     await page.getByText("Fieldwork + Parcel Studio + Common Thread", { exact: true }).waitFor();
-    await page.getByText("Session history · 2 complete").click();
-    await page.getByRole("link", { name: "See simulated payouts" }).click();
-    await page.waitForURL("**/demo#earnings");
+    await page.getByRole("button", { name: "See simulated payouts" }).click();
+    await assertStep("Payouts");
     const payouts = await page.getByRole("region", { name: "Simulated transaction history" }).locator("tbody tr").all();
     assert.equal(payouts.length, 5);
     const amounts = await Promise.all(payouts.slice(2).map((row) => row.locator("td").nth(1).innerText()));
     assert.equal(amounts.reduce((sum, value) => sum + Math.round(100 * Number(value.replace(/[$,]/g, ""))), 0), 102000);
     await fit();
+    await page.getByRole("button", { name: "Finish and open dashboard" }).click();
+    await page.getByText("Federated session complete").waitFor();
+    for (const label of ["Training sessions", "Merchant datasets", "Model performance", "Contribution analytics", "Earnings", "Privacy and security"]) {
+      await page.getByRole("complementary").getByRole("link", { name: label, exact: true }).click();
+    }
+    await page.getByRole("button", { name: "Train individual models" }).click();
+    await page.getByText("Individual models ready").waitFor();
+    await page.getByText("Session history · 2 complete").click();
+    await page.getByRole("button", { name: "Open guided demo" }).click();
+    await assertStep("Payouts");
+    await page.getByRole("button", { name: "Open full dashboard" }).click();
     await page.getByRole("link", { name: "Tessera", exact: true }).first().click();
     await page.getByRole("link", { name: "Launch Interactive Demo" }).click();
     await page.waitForURL("**/demo");

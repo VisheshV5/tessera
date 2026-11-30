@@ -88,13 +88,17 @@ dd { margin: .3rem 0 0; color: var(--muted); line-height: 1.55; }
 .dashboard { padding-block: 48px 70px; }
 .dash-title { margin-bottom: 2rem; }
 .dash-title h1 { font-size: clamp(2.2rem, 4.8vw, 4rem); margin: .4rem 0 .7rem; }
-.walkthrough { margin-bottom: 1.5rem; }
+.walkthrough, .dashboard-guide-toggle { margin-bottom: 1rem; }
 .walkthrough h2 { font-size: 1.35rem; }
-.walkthrough ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem 2rem; margin: .75rem 0 0; padding-left: 1.2rem; }
-.walkthrough li::marker { color: var(--accent); font-weight: 650; }
-.walkthrough a { display: inline-block; padding-block: .25rem; color: var(--accent); font-weight: 650; text-decoration: underline; text-underline-offset: .2em; }
-.walkthrough li p { margin: 0; font-size: .9rem; }
-.walkthrough-next { margin-top: 1rem; }
+.walkthrough ol { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .35rem; list-style: none; margin: .9rem 0 1rem; padding: 0; }
+.walkthrough li button { display: grid; align-content: start; justify-items: start; gap: .35rem; padding: .6rem .5rem; width: 100%; height: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--text); font-size: .85rem; text-align: left; }
+.walkthrough li button span { font: .8rem ui-monospace, monospace; color: var(--muted); }
+.walkthrough li button[aria-current] { opacity: 1; color: var(--accent); border-color: var(--accent); }
+.walkthrough li button[aria-current] span { color: inherit; }
+.walkthrough h3 { margin-bottom: .35rem; }
+.walkthrough p { margin: 0; }
+.step-actions { display: flex; justify-content: flex-end; gap: .65rem; flex-wrap: wrap; }
+.guided-layout { min-width: 0; }
 .dash-grid { display: grid; grid-template-columns: 185px minmax(0, 1fr); gap: 1.5rem; }
 .dash-grid aside nav { display: grid; position: sticky; top: 1rem; color: var(--muted); font-size: .875rem; }
 .dash-grid aside a { padding: .65rem 0; }
@@ -150,7 +154,7 @@ select { background: var(--bg); color: var(--text); border: 1px solid var(--line
   .summary > div { padding: .48rem; }
   .merchant-grid { grid-template-columns: 1fr; }
   .merchant { grid-template-columns: 1fr 1fr; align-items: center; }
-  .walkthrough ol { grid-template-columns: 1fr; }
+  .walkthrough li button { padding-inline: .25rem; font-size: .75rem; overflow-wrap: anywhere; }
   .footer .wrap { padding-block: 1rem; }
 }
 @media (prefers-reduced-motion: reduce) {
