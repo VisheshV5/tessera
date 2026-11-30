@@ -1,0 +1,13 @@
+node_modules
+dist
+.env
+.venv
+data/raw
+*.log
+.DS_Store
+artifacts
+cache
+.claude/
+demo/build/
+demo/*.mp4
+demo/*.mov
