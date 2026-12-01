@@ -17,25 +17,34 @@ npm run preview
 
 For the production browser smoke test, build first and run `npx playwright install chromium` followed by `node tests/browser.mjs`. Set `TESSERA_CHROME` to use an existing Chrome executable.
 
-No environment variables or API credentials are required. Open `/demo` to inspect local rows, train individual models, launch a federated run, and inspect results and simulated earnings. The marketplace is at `/marketplace`.
+The demo runs without credentials. Open `/demo` for the guided walkthrough, `/live` to run the network across phones, and `/marketplace` for the listing.
+
+Optional environment variables (in `.env` locally or in Vercel project settings):
+
+| Variable | Enables |
+| --- | --- |
+| `ANTHROPIC_API_KEY` | "Explain with Claude" on the Screen step (`/api/explain`, Claude Opus 5.5). Without it the panel says explanations are not configured. |
+| `KV_REST_API_URL`, `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`) | Live rooms on Vercel (`/api/room`). Connect Upstash Redis from the Vercel Marketplace. `npm run dev` uses an in-memory store instead. |
 
 ## Deploy on Vercel
 
-Import the repository with **Root Directory** set to `tessera`. The checked-in Vercel configuration uses the Vite framework, installs with `npm ci`, builds with `npm run build`, and serves `dist`. It rewrites the demo and marketplace paths to the application entry point so opening or refreshing either URL works. Assets use root-relative URLs. Node.js 22 is selected through `package.json`.
+Import the repository with **Root Directory** set to `tessera`. The checked-in Vercel configuration uses the Vite framework, installs with `npm ci`, builds with `npm run build`, and serves `dist`. Functions in `api/` (shared code in `server/`) deploy as Vercel Functions. It rewrites the demo, live and marketplace paths to the application entry point so opening or refreshing either URL works. Assets use root-relative URLs. Node.js 22 is selected through `package.json`.
 
 ## Architecture and evaluation
 
-- Three seeded datasets represent different concentrations of fraud patterns. The UI regenerates a copy to let reviewers inspect the synthetic rows. Each merchant worker independently generates its training set, receives a checkpoint, and returns a parameter delta and sample count.
-- The coordinator uses the repository’s neural classifier and sample-weighted FedAvg. All models use a common seeded initial checkpoint and eight rounds of two local epochs. A singleton federation is an independently trained baseline under the same schedule.
-- The 1,200-row validation benchmark and 1,200-row test benchmark come from separate random streams. Training workers receive neither. Validation loss is used for contribution valuation and round diagnostics. Test metrics use an ex ante 0.15 alert threshold for precision, recall, F1, confusion matrix, and false positive rate. PR-AUC is stepwise average precision, with tied scores grouped.
-- Exact Shapley values reuse the repository’s coalition formula. The demo trains every nonempty merchant subset independently. The empty coalition is the initial model. Utility is the decrease in validation log loss from that initial model. The sum of Shapley values equals the full coalition’s utility. The removal column shows how much validation loss rises or falls when leaving one merchant out.
+- Four seeded stores each mostly see one of three fraud patterns (two risk signals rising together); Quickship Outlet sees a little of each. Any store's labels can be switched to Noisy (a third flipped) or Poisoned (real fraud relabeled legitimate, the same number of honest orders blamed). Each merchant worker generates its own rows, receives checkpoints, and returns parameter deltas and a sample count.
+- The coordinator uses the repository’s neural classifier and sample-weighted FedAvg. All models start from a common seeded checkpoint and run eight rounds of two local epochs. Every nonempty subset of merchants (15 coalitions) trains in parallel inside the same rounds: each merchant receives one checkpoint per coalition it belongs to and returns one delta per checkpoint. Singleton coalitions are the solo baselines.
+- The 1,200-row validation benchmark and 1,200-row test benchmark come from separate random streams and mix all three patterns. Training workers receive neither. The headline metric is catch rate: the share of test fraud flagged while at most 1% of legitimate test orders are flagged. Precision, recall, F1, confusion matrix and false positive rate use a fixed 0.3 alert threshold. PR-AUC is stepwise average precision, with tied scores grouped. With clean data the shared model catches 50% of test fraud vs 19–31% for each store alone; the dollar panel converts that into losses prevented per 100 fraud attempts at a user-set loss per order.
+- Exact Shapley values use utility = decrease in validation log loss from the initial model, so they sum to the full coalition’s utility. With Quickship’s labels poisoned, its value turns negative and it earns $0 (covered by `tests/demo.test.ts`).
+- Screen an order scores one binned order with the shared model and every solo model and lists the signals that moved the score. "Explain with Claude" sends only those six bins and the scores to `/api/explain`.
+- Live rooms (`/live`) run the same protocol over HTTP: a host browser coordinates, up to four phones claim merchant seats and train on their own generated rows, and unclaimed seats are simulated in the host browser. Phones only send deltas through `/api/room`.
 - The simulated $1,200 revenue pool pays a 15% platform fee. Positive Shapley values divide the $1,020 remainder proportionally. Negative values remain visible and earn $0. If every value is non-positive, the pool stays unallocated. Largest-remainder rounding conserves whole cents.
 
 ## Product status
 
 | Status | Scope |
 | --- | --- |
-| Operational | Browser training, worker-based parameter exchange, held-out evaluation, exact coalition valuation, dashboard and marketplace listing |
+| Operational | Browser training, worker-based parameter exchange, multi-device live rooms, held-out evaluation, exact coalition valuation, data-quality pricing, order screening with Claude explanations, dashboard and marketplace listing |
 | Simulated | Merchants, transaction data, marketplace revenue and payout history. Sessions last for the current page visit. |
 | Planned | Merchant connectors and onboarding, authenticated remote training, shared checkpoint distribution, financial settlement, and privacy safeguards |
 

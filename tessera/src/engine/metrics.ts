@@ -18,6 +18,16 @@ export function logLoss(probs: Float64Array, ds: Dataset, idx: readonly number[]
   return count ? sum / count : 0;
 }
 
+/** Share of fraud flagged when at most `alarmRate` of legitimate orders are flagged. */
+export function catchRate(scores: Float64Array, labels: Int8Array, alarmRate = 0.01) {
+  const legit = Array.from(labels.keys()).filter((i) => !labels[i]).map((i) => scores[i]).sort((a, b) => b - a);
+  const fraud = Array.from(labels.keys()).filter((i) => labels[i]).map((i) => scores[i]);
+  if (!fraud.length) return null;
+  // Only alert strictly above the score of the first legitimate order past the budget.
+  const cutoff = legit[Math.floor(alarmRate * legit.length)] ?? -Infinity;
+  return fraud.filter((score) => score > cutoff).length / fraud.length;
+}
+
 /** Stepwise area under the precision–recall curve (average precision), grouping ties. */
 export function fraudMetrics(scores: Float64Array, labels: Int8Array, threshold: number) {
   let tp = 0, fp = 0, tn = 0, fn = 0;
@@ -43,5 +53,5 @@ export function fraudMetrics(scores: Float64Array, labels: Int8Array, threshold:
     start = end;
   }
   return { precision, recall, f1: 2 * tp / (2 * tp + fp + fn || 1), prAuc: tp + fn ? prAuc / (tp + fn) : null,
-    fpr: fp / (fp + tn || 1), tp, fp, tn, fn };
+    fpr: fp / (fp + tn || 1), tp, fp, tn, fn, catchRate: catchRate(scores, labels) };
 }

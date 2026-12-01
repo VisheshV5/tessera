@@ -70,25 +70,35 @@ try {
     await page.getByRole("combobox").selectOption("shared");
     await page.getByRole("button", { name: "See contributions" }).click();
     await assertStep("Value");
-    await page.getByText("Inspect all eight coalition scores").click();
-    await page.getByText("Fieldwork + Parcel Studio + Common Thread", { exact: true }).waitFor();
-    await page.getByRole("button", { name: "See simulated payouts" }).click();
+    await page.getByText("Inspect all 16 coalition scores").click();
+    await page.getByText("Fieldwork + Parcel Studio + Common Thread + Quickship Outlet", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "See payouts" }).click();
     await assertStep("Payouts");
+    await page.getByText("Simulated transaction history").click();
     const payouts = await page.getByRole("region", { name: "Simulated transaction history" }).locator("tbody tr").all();
-    assert.equal(payouts.length, 5);
+    assert.equal(payouts.length, 6);
     const amounts = await Promise.all(payouts.slice(2).map((row) => row.locator("td").nth(1).innerText()));
     assert.equal(amounts.reduce((sum, value) => sum + Math.round(100 * Number(value.replace(/[$,]/g, ""))), 0), 102000);
     await fit();
+    await page.getByRole("button", { name: "Poison Quickship’s data and retrain" }).click();
+    await page.getByRole("heading", { name: "The cheater earns nothing." }).waitFor({ timeout: 60000 });
+    await page.getByRole("button", { name: "Restore clean data and retrain" }).click();
+    await page.getByRole("button", { name: "Poison Quickship’s data and retrain" }).waitFor({ timeout: 60000 });
+    await page.getByRole("button", { name: "Screen an order", exact: true }).click();
+    await assertStep("Screen");
+    await page.getByRole("button", { name: "Load a fraudulent test order" }).click();
+    await page.getByText("Hold for review: the shared model flags this order.").waitFor();
+    await fit();
     await page.getByRole("button", { name: "Finish and open dashboard" }).click();
     await page.getByText("Federated session complete").waitFor();
-    for (const label of ["Training sessions", "Merchant datasets", "Model performance", "Contribution analytics", "Earnings", "Privacy and security"]) {
+    for (const label of ["Training sessions", "Merchant datasets", "Model performance", "Value in dollars", "Contribution analytics", "Earnings", "Screen an order", "Privacy and security"]) {
       await page.getByRole("complementary").getByRole("link", { name: label, exact: true }).click();
     }
     await page.getByRole("button", { name: "Train individual models" }).click();
     await page.getByText("Individual models ready").waitFor();
-    await page.getByText("Session history · 2 complete").click();
+    await page.getByText("Session history · 4 complete").click();
     await page.getByRole("button", { name: "Open guided demo" }).click();
-    await assertStep("Payouts");
+    await assertStep("Screen");
     await page.getByRole("button", { name: "Open full dashboard" }).click();
     await page.getByRole("link", { name: "Tessera", exact: true }).first().click();
     await page.getByRole("link", { name: "Launch Interactive Demo" }).click();

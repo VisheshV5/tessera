@@ -5,6 +5,8 @@ import { Rng, seedFrom } from "./rng";
 
 export const ROUNDS = 8;
 export const SEED = 73;
+/** Local training schedule each merchant runs per round. */
+export const TRAIN = { epochs: 2, lr: 0.03, batchSize: 32 };
 export const SHAPE: Shape = { nBits: 24, hidden: 12, tasks: 1 };
 
 export function initialModel() {
@@ -13,7 +15,7 @@ export function initialModel() {
 
 export function localUpdate(data: Dataset, merchant: number, round: number, global: Float64Array) {
   const local = train(global, SHAPE, data, Array.from(data.labels.keys()),
-    { epochs: 2, lr: 0.012, batchSize: 32 }, new Rng(seedFrom(SEED, 1, merchant, round)));
+    TRAIN, new Rng(seedFrom(SEED, 1, merchant, round)));
   return { n: data.labels.length, delta: local.map((value, i) => value - global[i]) };
 }
 

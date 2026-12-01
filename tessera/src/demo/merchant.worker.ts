@@ -1,14 +1,9 @@
-import { merchantData } from "./data";
-import { localUpdate } from "../engine/federation";
+import { merchantData, type Quality } from "./data";
+import { trainRequest } from "./train";
+import type { Request } from "./session";
 
-export interface Request {
-  id: number;
-  round: number;
-  model: Float64Array;
-}
-
-let data: ReturnType<typeof merchantData> | undefined;
-self.onmessage = ({ data: { id, round, model } }: MessageEvent<Request>) => {
-  data ??= merchantData(id);
-  self.postMessage(localUpdate(data, id, round, model));
+const cache = new Map<Quality, ReturnType<typeof merchantData>>();
+self.onmessage = ({ data: request }: MessageEvent<Request>) => {
+  if (!cache.has(request.quality)) cache.set(request.quality, merchantData(request.id, request.quality));
+  self.postMessage(trainRequest(request, cache.get(request.quality)!));
 };
