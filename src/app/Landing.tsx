@@ -64,13 +64,5 @@ export default function Landing() {
         <div><span>Break-even share</span><strong>{percent(breakEven(5), 1)}</strong></div>
       </div>
     </section>
-
-    <section className="wrap section split" id="about">
-      <div><p className="kicker">About</p><h2>Built by a founder who ships.</h2></div>
-      <div>
-        <p>Tessera is a working prototype: real federated training, exact Shapley valuation and Claude-written explanations, all running in the browser.</p>
-        <p>Tessera’s founder is a UC Berkeley EECS student who built AI-powered automation at A1mobile and previously founded GrowXNow, an AI education platform that reached 220+ users.</p>
-      </div>
-    </section>
   </main>;
 }
