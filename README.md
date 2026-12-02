@@ -1,34 +1,56 @@
 # Tessera
 
-Tessera lets independent online stores catch refund and return abuse together without sharing customer data. Each store trains one shared model on its own claims, and stores are paid back from a shared pot according to how much their data improved the model.
+**Catch the refund abusers your store can't see alone.**
+
+Serial refund abusers hit many online stores, and each store only sees a claim or two. Tessera lets stores train one shared model to spot refund and return abuse without sharing customer data, then pays each store back according to how much its data improved the model.
+
+- **Train together, privately.** Each store trains on its own claims. Only model updates leave the store.
+- **Everyone gets the model.** In the demo, the shared model catches 73% of abusive claims, against 24–37% for any store alone.
+- **Paid by contribution.** Each store pays a $100 fee. Tessera keeps 30%, and the other $350 is split by Shapley value. A store whose data makes the model worse gets $0.
+
+The demo runs entirely in the browser on simulated stores. Open `/demo` for the five-step walkthrough and `/live` to run the network across phones.
 
 ## Run locally
 
-Use Node.js 22 and npm from the `tessera/` application directory.
+Requires Node.js 22 and npm.
 
 ```sh
 npm ci
-npm run dev
-npm run lint
-npm run test
-npm run build
-npm run preview
+npm run dev        # http://localhost:5173
 ```
 
-For the production browser smoke test, build first and run `npx playwright install chromium` followed by `node tests/browser.mjs`. Set `TESSERA_CHROME` to use an existing Chrome executable.
+| Command | What it does |
+| --- | --- |
+| `npm run lint` | ESLint over `src`, `tests`, `server` and `api` |
+| `npm run test` | Unit tests (Vitest) |
+| `npm run build` | Type-check and build to `dist/` |
+| `npm run preview` | Serve the production build |
 
-The demo runs without credentials. Open `/demo` for the five-step walkthrough (stores, training, results, payouts, checking a claim) and `/live` to run the network across phones. `/marketplace` redirects to `/demo` on Vercel.
+For the browser smoke test, build first, run `npx playwright install chromium`, then `node tests/browser.mjs`. Set `TESSERA_CHROME` to use an existing Chrome executable instead.
 
-Optional environment variables (in `.env` locally or in Vercel project settings):
+## Configuration
+
+The demo needs no credentials. Two optional features use environment variables, set in `.env` locally or in the Vercel project settings:
 
 | Variable | Enables |
 | --- | --- |
 | `ANTHROPIC_API_KEY` | "Explain this with Claude" on the Check a claim step (`/api/explain`, Claude Opus 5.5). Without it the panel says explanations are not configured. |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`) | Live rooms on Vercel (`/api/room`). Connect Upstash Redis from the Vercel Marketplace. `npm run dev` uses an in-memory store instead. |
 
+## Project layout
+
+| Path | Contents |
+| --- | --- |
+| `src/app/` | React pages: landing, the five-step demo, live rooms |
+| `src/demo/` | Simulated stores and claims, the training session, payouts |
+| `src/engine/` | The model, federated averaging, metrics and exact Shapley values |
+| `server/` | Claude explanations and live-room logic, shared by `api/` and the dev server |
+| `api/` | Vercel Functions |
+| `tests/` | Unit tests and the Playwright smoke test |
+
 ## Deploy on Vercel
 
-Import the repository with **Root Directory** set to `tessera`. The checked-in Vercel configuration uses the Vite framework, installs with `npm ci`, builds with `npm run build`, and serves `dist`. Functions in `api/` (shared code in `server/`) deploy as Vercel Functions. It rewrites the demo and live paths to the application entry point so opening or refreshing either URL works, and redirects the old marketplace path to the demo. Assets use root-relative URLs. Node.js 22 is selected through `package.json`.
+Import the repository with the default root directory. `vercel.json` selects the Vite framework, installs with `npm ci`, builds with `npm run build` and serves `dist`. Functions in `api/` deploy as Vercel Functions. The demo and live paths are rewritten to the app entry point so refreshing either URL works, and the old `/marketplace` path redirects to `/demo`. Node.js 22 is selected through `package.json`.
 
 ## Architecture and evaluation
 
