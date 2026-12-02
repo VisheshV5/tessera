@@ -1,8 +1,9 @@
 import { getStore } from "./store";
+import { merchants } from "../src/demo/data";
 
 /** Live training rooms: a host browser coordinates, phones train as merchants. */
 const TTL = 3 * 60 * 60;
-const SEATS = 4;
+const SEATS = merchants.length;
 const QUALITIES = ["clean", "noisy", "poisoned"];
 const MAX_PAYLOAD = 400_000;
 
@@ -63,7 +64,7 @@ export async function handleRoom(request: Request): Promise<Response> {
           return json({ seat, token: seatToken });
         }
       }
-      return fail("All four merchant seats are taken.", 409);
+      return fail("Every store seat is taken.", 409);
     }
     case "quality": {
       if (!await isSeatOwner() || !QUALITIES.includes(body.quality as string)) return fail("Not allowed.", 403);

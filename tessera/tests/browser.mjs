@@ -19,98 +19,79 @@ try {
     page.on("requestfailed", (request) => errors.push(request.url()));
     page.on("response", (response) => { if (response.status() >= 400) errors.push(response.url()); });
     const go = async (path) => assert.equal((await page.goto(base + path)).status(), 200);
-    const fit = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), page.url());
+    // Fails with the elements that stick out past the right edge, if any.
+    const fit = async () => assert.deepEqual(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth ? [] :
+      [...document.querySelectorAll("body *")].filter((el) => el.getBoundingClientRect().right > innerWidth + 1 && !el.parentElement.closest(".table-scroll"))
+        .map((el) => `${el.tagName.toLowerCase()}.${el.className}`).slice(0, 6)), [], page.url());
+    const step = (n, label) => page.getByRole("button", { name: `Step ${n}: ${label}` });
+    const isStep = async (n, label) => assert.equal(await step(n, label).getAttribute("aria-current"), "step");
 
-    await go("/marketplace/");
-    await page.getByRole("heading", { name: "Training networks" }).waitFor();
-    await go("/demo/");
-    await page.getByRole("heading", { name: "E-commerce fraud detection" }).waitFor();
+    // Landing page
     await go("/");
-    await page.getByRole("heading", { name: "Train together. Keep your data private." }).waitFor();
+    await page.getByRole("heading", { name: "Catch the refund abusers your store can’t see alone." }).waitFor();
     await fit();
-    await page.getByRole("link", { name: "How It Works", exact: true }).last().click();
-    await page.waitForURL("**/#how-it-works");
-    for (const label of ["Train locally", "Exchange updates", "Value participation", "Allocate revenue"]) {
-      const step = page.getByRole("button", { name: label });
-      await step.click();
-      assert.equal(await step.getAttribute("aria-pressed"), "true");
-    }
-    await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "About" }).click();
-    await page.waitForURL("**/#about");
-    await page.getByRole("link", { name: "Explore the marketplace" }).click();
-    await page.waitForURL("**/marketplace");
-    assert.equal((await page.reload()).status(), 200);
-    await fit();
-    await page.getByRole("link", { name: "Open fraud network demo" }).click();
+    await page.getByRole("link", { name: "How it works", exact: true }).last().click();
+    await page.waitForURL("**/#how");
+    await page.getByRole("link", { name: "See the 2-minute demo" }).click();
     await page.waitForURL("**/demo");
-    assert.equal((await page.reload()).status(), 200);
 
-    const currentStep = (label) => page.getByRole("button", { name: label, exact: true });
-    const assertStep = async (label) => assert.equal(await currentStep(label).getAttribute("aria-current"), "step");
-    await assertStep("Inspect data");
-    assert.equal(await currentStep("Compare").isDisabled(), true);
-    assert.equal(await page.getByRole("button", { name: "Run federated training" }).isVisible(), false);
-    for (const name of ["Parcel Studio", "Common Thread", "Fieldwork"]) {
-      await page.getByRole("button", { name: new RegExp(name) }).click();
-    }
-    await page.getByRole("button", { name: "Next", exact: true }).click();
-    await page.getByText("Rows 6–10 of 768").waitFor();
-    await page.getByRole("button", { name: "Previous" }).click();
-    await page.getByText("Rows 1–5 of 768").waitFor();
-    await page.getByRole("button", { name: "Continue to training" }).click();
-    await assertStep("Train");
-    await page.getByRole("button", { name: "Back", exact: true }).click();
-    await assertStep("Inspect data");
-    await currentStep("Train").click();
-    await page.getByRole("button", { name: "Run federated training" }).click();
-    await page.getByRole("heading", { name: "Compare the shared model" }).waitFor();
-    await assertStep("Compare");
-    assert.equal(await page.getByRole("button", { name: "Run federated training" }).isVisible(), false);
-    await page.getByRole("combobox").selectOption("1");
-    await page.getByRole("combobox").selectOption("shared");
-    await page.getByRole("button", { name: "See contributions" }).click();
-    await assertStep("Value");
-    await page.getByText("Inspect all 16 coalition scores").click();
-    await page.getByText("Fieldwork + Parcel Studio + Common Thread + Quickship Outlet", { exact: true }).waitFor();
-    await page.getByRole("button", { name: "See payouts" }).click();
-    await assertStep("Payouts");
-    await page.getByText("Simulated transaction history").click();
-    const payouts = await page.getByRole("region", { name: "Simulated transaction history" }).locator("tbody tr").all();
-    assert.equal(payouts.length, 6);
-    const amounts = await Promise.all(payouts.slice(2).map((row) => row.locator("td").nth(1).innerText()));
-    assert.equal(amounts.reduce((sum, value) => sum + Math.round(100 * Number(value.replace(/[$,]/g, ""))), 0), 102000);
+    // Step 1: the stores and the deal
+    await isStep(1, "The stores");
+    assert.equal(await step(3, "Results").isDisabled(), true);
+    await page.getByText("Northline Apparel").first().waitFor();
+    await page.getByText("$350").first().waitFor();
+    await page.getByText("Peek at a store’s private claims").click();
+    await page.getByRole("button", { name: "Halden", exact: true }).click();
+    assert.equal(await page.getByRole("region", { name: "Halden Audio claims" }).locator("tbody tr").count(), 6);
     await fit();
-    await page.getByRole("button", { name: "Poison Quickship’s data and retrain" }).click();
-    await page.getByRole("heading", { name: "The cheater earns nothing." }).waitFor({ timeout: 60000 });
-    await page.getByRole("button", { name: "Restore clean data and retrain" }).click();
-    await page.getByRole("button", { name: "Poison Quickship’s data and retrain" }).waitFor({ timeout: 60000 });
-    await page.getByRole("button", { name: "Screen an order", exact: true }).click();
-    await assertStep("Screen");
-    await page.getByRole("button", { name: "Load a fraudulent test order" }).click();
-    await page.getByText("Hold for review: the shared model flags this order.").waitFor();
+
+    // Step 2: train for real in workers
+    await page.getByRole("button", { name: "Next: train the model" }).click();
+    await isStep(2, "Train");
+    await page.getByRole("button", { name: "Train the shared model" }).click();
+    await page.getByRole("heading", { name: "The network catches what no store can alone" }).waitFor({ timeout: 60000 });
+
+    // Step 3: results
+    await isStep(3, "Results");
+    const headline = await page.locator(".stat-main strong").innerText();
+    assert.ok(Number.parseInt(headline) >= 60, headline);
+    await page.getByText("Full test metrics").click();
     await fit();
-    await page.getByRole("button", { name: "Finish and open dashboard" }).click();
-    await page.getByText("Federated session complete").waitFor();
-    for (const label of ["Training sessions", "Merchant datasets", "Model performance", "Value in dollars", "Contribution analytics", "Earnings", "Screen an order", "Privacy and security"]) {
-      await page.getByRole("complementary").getByRole("link", { name: label, exact: true }).click();
-    }
-    await page.getByRole("button", { name: "Train individual models" }).click();
-    await page.getByText("Individual models ready").waitFor();
-    await page.getByText("Session history · 4 complete").click();
-    await page.getByRole("button", { name: "Open guided demo" }).click();
-    await assertStep("Screen");
-    await page.getByRole("button", { name: "Open full dashboard" }).click();
-    await page.getByRole("link", { name: "Tessera", exact: true }).first().click();
-    await page.getByRole("link", { name: "Launch Interactive Demo" }).click();
-    await page.waitForURL("**/demo");
-    await page.getByRole("heading", { name: "E-commerce fraud detection" }).waitFor();
-    await page.getByRole("link", { name: "About Tessera" }).click();
-    await page.waitForURL("**/#about");
-    await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Marketplace" }).click();
-    await page.waitForURL("**/marketplace");
-    await page.getByRole("link", { name: "Interactive demo", exact: true }).click();
-    await page.waitForURL("**/demo");
-    await page.getByRole("heading", { name: "E-commerce fraud detection" }).waitFor();
+
+    // Step 4: payouts add up, the cheater gets $0 and honest stores gain
+    await page.getByRole("button", { name: "Next: see the payouts" }).click();
+    await isStep(4, "Payouts");
+    const total = async () => (await page.locator(".payout-back strong").allInnerTexts())
+      .reduce((sum, text) => sum + Math.round(100 * Number(text.replace(/[$,]/g, ""))), 0);
+    assert.equal(await total(), 35000);
+    await page.getByRole("button", { name: "Make Trailhead cheat and retrain" }).click();
+    await page.getByRole("heading", { name: "Trailhead Supply gets $0." }).waitFor({ timeout: 60000 });
+    await page.getByText("made money").first().waitFor();
+    assert.equal(await total(), 35000);
+    await page.getByText("How contribution is measured").click();
+    assert.equal(await page.getByRole("region", { name: "Every combination of stores" }).locator("tbody tr").count(), 32);
+    await fit();
+    await page.getByRole("button", { name: "Make it honest again" }).click();
+    await page.getByRole("button", { name: "Make Trailhead cheat and retrain" }).waitFor({ timeout: 60000 });
+
+    // Step 5: check a claim
+    await page.getByRole("button", { name: "Next: check a claim" }).click();
+    await isStep(5, "Check a claim");
+    await page.getByText("Hold for review").waitFor();
+    await page.getByRole("button", { name: "Load a genuine claim" }).click();
+    await page.getByText("Approve the refund").waitFor();
+    await page.getByRole("button", { name: "Load a suspicious claim" }).click();
+    await fit();
+    await step(1, "The stores").click();
+    await isStep(1, "The stores");
+
+    // Live page renders
+    await go("/live");
+    await page.getByRole("heading", { name: "Train across real phones" }).waitFor();
+    await fit();
+    await go("/nowhere");
+    await page.getByRole("heading", { name: "Page not found" }).waitFor();
+
     assert.deepEqual(errors, []);
     console.log(`Passed Chrome production preview at ${viewport.width} × ${viewport.height}`);
     await page.close();

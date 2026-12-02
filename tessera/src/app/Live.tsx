@@ -3,10 +3,10 @@ import QRCode from "qrcode";
 import { merchantData, merchants, qualities, type Quality } from "../demo/data";
 import { runSession, workerPool, type Progress, type Reply, type Request, type Seat, type SessionResult } from "../demo/session";
 import { trainRequest } from "../demo/train";
-import { allocate } from "../demo/compensation";
+import { allocate, FEE } from "../demo/compensation";
 import { ROUNDS } from "../engine/federation";
-import { Flow } from "./Architecture";
-import { money, percent, Performance, Valuation } from "./Results";
+import { money, Network, percent, signedMoney } from "./ui";
+import { Payouts, Results } from "./Views";
 
 interface RoomState {
   status: "lobby" | "training" | "done" | "failed";
@@ -59,7 +59,7 @@ function Host() {
       const created = await room<{ code: string; host: string }>({ action: "create" });
       setCode(created.code);
       setHost(created.host);
-      setQr(await QRCode.toDataURL(`${window.location.origin}/live?join=${created.code}`, { margin: 1, width: 360, color: { dark: "#101110", light: "#f3f4ed" } }));
+      setQr(await QRCode.toDataURL(`${window.location.origin}/live?join=${created.code}`, { margin: 1, width: 360, color: { dark: "#15171c", light: "#ffffff" } }));
     } catch (failure) {
       setError((failure as Error).message);
     }
@@ -103,16 +103,15 @@ function Host() {
     }
   }
 
-  if (!code) return <section className="panel live-start">
-    <h2>Run the network across real devices</h2>
-    <p>Open a room on this screen. Up to four people scan the code and become merchants: their phone generates that store’s private orders and trains on them locally. Only model updates travel through the room. Any seat nobody claims is simulated in this browser.</p>
-    <button className="button primary" onClick={() => void create()}>Open a live room</button>
-    {error && <p role="alert">{error}</p>}
+  if (!code) return <section className="card live-start">
+    <h2>Run the network across real phones</h2>
+    <p>Open a room on this screen. Up to {merchants.length} people scan the code and each becomes a store: their phone holds that store’s claims and trains on them locally. Only model updates travel through the room. Any store nobody claims is simulated in this browser.</p>
+    <button className="button primary big" onClick={() => void create()}>Open a live room</button>
+    {error && <p className="error" role="alert">{error}</p>}
   </section>;
 
-  const stage = !running ? -1 : progress?.stage === "local" ? 0 : progress?.stage === "aggregate" ? 1 : 2;
   return <>
-    <section className="panel live-room">
+    <section className="card live-room">
       <div className="room-join">
         {qr && <img src={qr} alt={`QR code to join room ${code}`} width={220} height={220}/>}
         <div><small>Join on your phone</small><strong className="room-code">{code}</strong><a href={joinUrl} target="_blank" rel="noreferrer">{joinUrl.replace(/^https?:\/\//, "")}</a></div>
@@ -121,21 +120,21 @@ function Host() {
         const phone = joined.find((seat) => seat.seat === id);
         return <div key={merchant.name} className={phone ? "seat taken" : "seat"}>
           <strong>{merchant.name}</strong>
-          <span>{phone ? `📱 Phone joined · ${qualities.find((q) => q.value === phone.quality)!.label} data` : "Simulated in this browser"}</span>
+          <span>{phone ? `Phone joined · ${qualities.find((q) => q.value === phone.quality)!.label.toLowerCase()} data` : "Simulated in this browser"}</span>
         </div>;
       })}</div>
       <div className="actions">
-        <button className="button primary" disabled={running} onClick={() => void start()}>{running ? `Round ${progress?.round ?? 1} of ${ROUNDS}…` : result ? "Train again" : "Start training"}</button>
+        <button className="button primary big" disabled={running} onClick={() => void start()}>{running ? `Round ${progress?.round ?? 1} of ${ROUNDS}…` : result ? "Train again" : "Start training"}</button>
       </div>
-      {error && <p role="alert">{error}</p>}
-      <div className="diagram live-flow"><Flow live stage={stage} nodes={merchants.map((merchant, id) => {
+      {error && <p className="error" role="alert">{error}</p>}
+      <Network phase={running ? progress?.stage ?? "local" : undefined} nodes={merchants.map((merchant, id) => {
         const phone = joined.find((seat) => seat.seat === id);
-        return { name: merchant.name, note: phone ? "Training on a phone" : "Simulated here", warn: phone ? phone.quality !== "clean" : false };
-      })}/></div>
+        return { name: merchant.short, note: phone ? "On a phone" : "Simulated here", warn: phone ? phone.quality !== "clean" : false };
+      })}/>
     </section>
     {result && <>
-      <Performance seats={result.seats} models={result.individual} shared={result.shared}/>
-      <Valuation seats={result.seats} contribution={result.contribution} losses={result.coalitionLoss} visible="both"/>
+      <section className="card"><h2>Results</h2><Results result={result}/></section>
+      <section className="card"><h2>Payouts</h2><Payouts result={result}/></section>
     </>}
   </>;
 }
@@ -185,44 +184,45 @@ function Join({ code }: { code: string }) {
     return () => { active = false; };
   }, [seat, code]);
 
-  if (error && !seat) return <section className="panel"><h2>Couldn’t join room {code}</h2><p role="alert">{error}</p><a className="button" href="/live">Open a room instead</a></section>;
-  if (!seat || !poll) return <section className="panel"><h2>Joining room {code}…</h2></section>;
+  if (error && !seat) return <section className="card phone"><h2>Couldn’t join room {code}</h2><p className="error" role="alert">{error}</p><a className="button" href="/live">Open a room instead</a></section>;
+  if (!seat || !poll) return <section className="card phone"><h2>Joining room {code}…</h2></section>;
   const merchant = merchants[seat.seat];
   const mine = poll.seats.find((entry) => entry.seat === seat.seat)?.quality ?? "clean";
   const state = poll.state;
   const setQuality = (quality: Quality) => room({ action: "quality", code, ...seat, quality }).catch((failure) => setError((failure as Error).message));
 
-  return <section className="panel phone">
-    <small className="eyebrow">ROOM {code} · YOU ARE</small>
+  return <section className="card phone">
+    <p className="kicker">Room {code} · you are</p>
     <h2>{merchant.name}</h2>
-    <p>{merchant.category}. {merchantData(seat.seat, mine).labels.length} private orders live only on this phone. Most fraud you see: {merchant.signal.toLowerCase()}.</p>
+    <p>{merchant.category}. {merchantData(seat.seat, mine).labels.length} refund claims live only on this phone. You mostly see: {merchant.sees.charAt(0).toLowerCase() + merchant.sees.slice(1)}.</p>
     {state.status === "lobby" && <>
       <h3>How honest is your data?</h3>
       <div className="quality-picker">{qualities.map((q) => <button key={q.value} className={mine === q.value ? "button selected" : "button"} aria-pressed={mine === q.value} onClick={() => void setQuality(q.value)}>
         <strong>{q.label}</strong><small>{q.text}</small>
       </button>)}</div>
-      <p className="training-status"><span className="dot pulse"/>Waiting for the host to start training…</p>
+      <p className="train-status"><span className="pulse"/>Waiting for the host to start training…</p>
     </>}
     {state.status === "training" && <>
-      <p className="training-status" role="status"><span className="dot pulse"/>Round {Math.max(done, 1)} of {ROUNDS} · training on this phone, sending model updates only</p>
+      <p className="train-status" role="status"><span className="pulse"/>Round {Math.max(done, 1)} of {ROUNDS} · training on this phone, sending model updates only</p>
       <progress value={done} max={ROUNDS} aria-label="Rounds trained on this phone"/>
     </>}
     {state.status === "done" && state.payouts && <div className="phone-result">
-      <small>Your payout</small>
+      <small>You paid {money(FEE)}. You get back</small>
       <strong className={state.payouts.cents[seat.seat] ? "" : "zero"}>{money(state.payouts.cents[seat.seat])}</strong>
+      <p className={state.payouts.cents[seat.seat] >= FEE ? "net up" : "net down"}>Net {signedMoney(state.payouts.cents[seat.seat] - FEE)}</p>
       <p>{state.payouts.cents[seat.seat] ? "Your data made the shared model better, so you were paid for it." : "Your data made the shared model worse, so it earned nothing."}</p>
-      <p>Alone, your model catches {percent(state.payouts.solo[seat.seat])} of fraud. The shared model you helped train catches {percent(state.payouts.shared)}.</p>
+      <p>Alone, your model catches {percent(state.payouts.solo[seat.seat])} of abusive claims. The shared model you helped train catches {percent(state.payouts.shared)}.</p>
     </div>}
-    {state.status === "failed" && <p role="alert">Training stopped: {state.message}</p>}
-    {error && <p role="alert">{error}</p>}
+    {state.status === "failed" && <p className="error" role="alert">Training stopped: {state.message}</p>}
+    {error && <p className="error" role="alert">{error}</p>}
   </section>;
 }
 
 export default function Live() {
   const join = new URLSearchParams(window.location.search).get("join")?.toUpperCase();
-  return <main className="wrap dashboard">
-    <div className="dash-title"><div className="eyebrow">LIVE NETWORK</div><h1>{join ? "Join as a merchant" : "Train across devices"}</h1>
-      {!join && <p>The same federated protocol as the demo, but each merchant is a real device in the room.</p>}</div>
+  return <main className="wrap demo">
+    <header className="demo-head"><p className="kicker">Live network</p><h1>{join ? "Join as a store" : "Train across real phones"}</h1>
+      {!join && <p className="lede">The same training as the demo, but each store is a real device in the room.</p>}</header>
     {join && /^[A-Z2-9]{5}$/.test(join) ? <Join code={join}/> : <Host/>}
   </main>;
 }

@@ -1,5 +1,5 @@
 import { combine, initialModel, ROUNDS, SHAPE } from "../engine/federation";
-import { fraudMetrics, logLoss } from "../engine/metrics";
+import { fraudMetrics } from "../engine/metrics";
 import { predict } from "../engine/model";
 import { shapley } from "../engine/shapley";
 import { benchmark, type Quality } from "./data";
@@ -23,7 +23,9 @@ export async function runSession(
   const test = benchmark("test");
   const valRows = Array.from(validation.labels.keys());
   const testRows = Array.from(test.labels.keys());
-  const loss = (model: Float64Array) => logLoss(predict(model, SHAPE, validation, valRows), validation, valRows);
+  // Utility is ranking quality (average precision) on held-out claims. It rewards data that
+  // helps the model put abuse first, and is not thrown off by one store's overconfidence.
+  const value = (model: Float64Array) => fraudMetrics(predict(model, SHAPE, validation, valRows), validation.labels, THRESHOLD).prAuc ?? 0;
   const score = (model: Float64Array) => fraudMetrics(predict(model, SHAPE, test, testRows), test.labels, THRESHOLD);
   const full = (1 << seats.length) - 1;
   const masks = mode === "federated"
@@ -47,18 +49,18 @@ export async function runSession(
       });
       models.set(mask, combine(models.get(mask)!, updates));
     }
-    if (mode === "federated") history.push(loss(models.get(full)!));
+    if (mode === "federated") history.push(value(models.get(full)!));
   }
 
-  const initialLoss = loss(initialModel());
-  const coalitionLoss = Array.from({ length: full + 1 }, (_, mask) => models.has(mask) ? loss(models.get(mask)!) : initialLoss);
+  const initialValue = value(initialModel());
+  const coalitionValue = Array.from({ length: full + 1 }, (_, mask) => models.has(mask) ? value(models.get(mask)!) : initialValue);
   const solo = seats.map((_, i) => models.get(1 << i)!);
   const individual = solo.map(score);
-  if (mode === "individual") return { seats, individual, coalitionLoss, history, solo };
+  if (mode === "individual") return { seats, individual, coalitionValue, history, solo };
   await progress({ stage: "valuation", round: ROUNDS, history: history.slice() });
-  const contribution = shapley(seats.length, (mask) => coalitionLoss[0] - coalitionLoss[mask]);
+  const contribution = shapley(seats.length, (mask) => coalitionValue[mask] - coalitionValue[0]);
   const shared = models.get(full)!;
-  return { seats, individual, shared: score(shared), sharedModel: shared, coalitionLoss, history, contribution, solo };
+  return { seats, individual, shared: score(shared), sharedModel: shared, coalitionValue, history, contribution, solo };
 }
 
 export type SessionResult = Awaited<ReturnType<typeof runSession>>;

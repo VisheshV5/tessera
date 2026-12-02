@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { detExp, detLog } from "../src/engine/detmath";
 import { shapley } from "../src/engine/shapley";
 import { aggregate, screen } from "../src/engine/aggregate";
-import { allocate, POOL } from "../src/demo/compensation";
+import { allocate, pot } from "../src/demo/compensation";
 
 describe("deterministic math", () => {
   test("detExp and detLog match Math to ~1 ulp", () => {
@@ -27,7 +27,7 @@ describe("Shapley", () => {
 
   test("payout shares sum to the available pool and give nothing to negative contributors", () => {
     const { cents } = allocate([0.4, 0.1, -0.3, 0.2333]);
-    expect(cents.reduce((a, b) => a + b, 0)).toBe(POOL);
+    expect(cents.reduce((a, b) => a + b, 0)).toBe(pot(4).pool);
     expect(cents[2]).toBe(0);
   });
 });

@@ -9,12 +9,12 @@ const room = async (body: unknown) => {
   return { status: response.status, body: await response.json() };
 };
 
-test("rooms hand out four seats, relay work between host and phone, and reject strangers", async () => {
+test("rooms hand out one seat per store, relay work between host and phone, and reject strangers", async () => {
   const { body: created } = await room({ action: "create" });
   const code = created.code;
   const seats = [];
-  for (let i = 0; i < 4; i++) seats.push((await room({ action: "join", code })).body);
-  expect(seats.map((seat) => seat.seat)).toEqual([0, 1, 2, 3]);
+  for (let i = 0; i < 5; i++) seats.push((await room({ action: "join", code })).body);
+  expect(seats.map((seat) => seat.seat)).toEqual([0, 1, 2, 3, 4]);
   expect((await room({ action: "join", code })).status).toBe(409);
 
   const phone = seats[1];
@@ -33,6 +33,7 @@ test("rooms hand out four seats, relay work between host and phone, and reject s
 });
 
 test("explanations validate their input before any model call", async () => {
-  expect((await post(handleExplain, { order: [9, 0, 0, 0, 0, 0], shared: 0.5, solo: [0, 0, 0, 0], drivers: [0, 0, 0, 0, 0, 0] })).status).toBe(400);
-  expect((await post(handleExplain, { order: [0, 0, 0, 0, 0, 0], shared: 2, solo: [0, 0, 0, 0], drivers: [0, 0, 0, 0, 0, 0] })).status).toBe(400);
+  expect((await post(handleExplain, { claim: [9, 0, 0, 0, 0, 0], shared: 0.5, solo: [0, 0, 0, 0, 0], drivers: [0, 0, 0, 0, 0, 0] })).status).toBe(400);
+  expect((await post(handleExplain, { claim: [0, 0, 0, 0, 0, 0], shared: 2, solo: [0, 0, 0, 0, 0], drivers: [0, 0, 0, 0, 0, 0] })).status).toBe(400);
+  expect((await post(handleExplain, { claim: [0, 0, 0, 0, 0, 0], shared: 0.5, solo: [0, 0, 0, 0], drivers: [0, 0, 0, 0, 0, 0] })).status).toBe(400);
 });

@@ -1,8 +1,17 @@
-export const GROSS = 120000;
-export const FEE = 18000;
-export const POOL = GROSS - FEE;
+/** Every store pays the same fee to join. Tessera keeps a share; the rest is paid back by contribution. */
+export const FEE = 10000; // $100 per store, in cents
+export const TAKE = 0.3;
 
-export function allocate(contributions: number[], pool = POOL) {
+export function pot(stores: number) {
+  const gross = FEE * stores;
+  const kept = Math.round(gross * TAKE);
+  return { gross, kept, pool: gross - kept };
+}
+
+/** Share of the payout pool a store needs to get its fee back. */
+export const breakEven = (stores: number) => FEE / pot(stores).pool;
+
+export function allocate(contributions: number[], pool = pot(contributions.length).pool) {
   const positive = contributions.map((value) => Math.max(0, value));
   const total = positive.reduce((sum, value) => sum + value, 0);
   if (total === 0) return { cents: contributions.map(() => 0), shares: contributions.map(() => 0), unallocated: pool };
